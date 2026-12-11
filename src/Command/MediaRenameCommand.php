@@ -115,6 +115,8 @@ class MediaRenameCommand extends Command
             return Command::SUCCESS;
         }
 
+        $newStorageOptions = null;
+
         try {
             $newStorageOptions = $this->storage->move(
                 $oldStorageOptions,
@@ -137,6 +139,15 @@ class MediaRenameCommand extends Command
 
             return Command::SUCCESS;
         } catch (\Exception $e) {
+            // The file is already moved when the flush fails: move it back, the database still holds the old name.
+            if (null !== $newStorageOptions) {
+                try {
+                    $this->storage->move($newStorageOptions, $oldStorageOptions);
+                } catch (\Exception $moveBack) {
+                    $io->error(\sprintf('The file could not be moved back to "%s": %s', $oldName, $moveBack->getMessage()));
+                }
+            }
+
             $io->error(\sprintf('Failed to rename media: %s', $e->getMessage()));
 
             return Command::FAILURE;
